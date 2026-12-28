@@ -589,10 +589,11 @@ void FilterEngine::process(float** output, float** input, unsigned frameCount)
 // Process interleaved audio (double*) - native double precision without conversion
 void FilterEngine::process(double* output, double* input, unsigned frameCount)
 {
-	if (currentConfig->isEmpty() && nextConfig == NULL)
+	if (currentConfig->isEmpty() && nextConfig == NULL && realChannelCount == outputChannelCount)
 	{
-		// Bypass mode: if no filters are active, just copy input to output if necessary.
-		if (realChannelCount == outputChannelCount && input != output) {
+		// Bypass mode: only when the block layout matches; otherwise fall through so
+		// channel conversion (e.g. 2ch stream -> 8ch endpoint mix) still happens.
+		if (input != output) {
 			memcpy(output, input, outputChannelCount * frameCount * sizeof(double));
 		}
 		return;
@@ -624,10 +625,11 @@ void FilterEngine::process(double* output, double* input, unsigned frameCount)
 // Process non-interleaved audio (double**) - native double precision without conversion
 void FilterEngine::process(double** output, double** input, unsigned frameCount)
 {
-	if (currentConfig->isEmpty() && nextConfig == NULL)
+	if (currentConfig->isEmpty() && nextConfig == NULL && realChannelCount == outputChannelCount)
 	{
-		// Bypass mode
-		if (realChannelCount == outputChannelCount && input != output) {
+		// Bypass mode: only when the block layout matches; otherwise fall through so
+		// channel conversion still happens.
+		if (input != output) {
 			for (unsigned c = 0; c < realChannelCount; c++)
 				memcpy(output[c], input[c], frameCount * sizeof(double));
 		}
