@@ -213,10 +213,35 @@ vector<IFilter*> BiQuadFilterFactory::createFilter(const wstring& configPath, ws
 				else if (type == BiQuad::LOW_SHELF || type == BiQuad::HIGH_SHELF)
 				{
 					if (isBandwidthOrS)
+					{
+						// The sqrt argument (A + 1/A)*(1/S - 1) + 2 in BiQuad::BiQuad is only
+						// non-negative for 0 < S <= 1 (i.e. 0 < slope <= 12 dB); outside that
+						// range the shelf coefficients become NaN and the filter silently
+						// outputs garbage
+						if (bandwidthOrQOrS <= 0.0)
+						{
+							LogF(L"Slope %f dB for shelf filter %s%s is not positive, using default slope 10.8 dB", bandwidthOrQOrS, typeString.c_str(), parameters.c_str());
+							bandwidthOrQOrS = 0.9 * 12.0;
+						}
+						else if (bandwidthOrQOrS > 12.0)
+						{
+							LogF(L"Slope %f dB for shelf filter %s%s exceeds the RBJ maximum of 12 dB, clamping", bandwidthOrQOrS, typeString.c_str(), parameters.c_str());
+							bandwidthOrQOrS = 12.0;
+						}
 						// Maximum S is 1 for 12 dB
 						bandwidthOrQOrS /= 12.0;
+					}
 					if (typeString[typeString.length() - 1] != L'C')
 						isCornerFreq = true;
+				}
+
+				// A negative Q or bandwidth flips the sign of alpha in BiQuad::BiQuad,
+				// moving the poles outside the unit circle (unstable, exponentially
+				// growing output)
+				if (bandwidthOrQOrS < 0.0)
+				{
+					LogF(L"Negative %s %f for filter %s%s, using its absolute value", isBandwidthOrS ? L"bandwidth" : L"Q", bandwidthOrQOrS, typeString.c_str(), parameters.c_str());
+					bandwidthOrQOrS = -bandwidthOrQOrS;
 				}
 
 				if (!error)
