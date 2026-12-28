@@ -49,10 +49,18 @@ void LinkwitzTransformFilter::computeCoefficients(double sampleRate, double(&coe
 	// transformed to the digital domain via the bilinear transform with
 	// pre-warping at f0 so that the source alignment is matched exactly.
 	// The asymptotic low frequency gain is 20*log10((f0/fp)^2) = 40*log10(f0/fp) dB.
-	double c = 1.0 / tan(M_PI * f0 / sampleRate);
-	double scale = (f0 / fp) * (f0 / fp);
+	// Pre-warping is only valid for f0 below Nyquist: at f0 = srate/2 the warped
+	// denominator degenerates to a double pole at z = -1 (drifting output), above
+	// it c becomes negative and stable analog poles map outside the unit circle
+	// (exponentially growing output). Clamp f0 to just below Nyquist so a shared
+	// preset with an out-of-range f0 degrades gracefully instead of exploding.
+	double f0Limited = min(f0, 0.999 * sampleRate / 2.0);
+	if (f0Limited < f0)
+		LogF(L"Linkwitz transform: f0 %f Hz is at or above Nyquist (%f Hz), clamping to %f Hz", f0, sampleRate / 2.0, f0Limited);
+	double c = 1.0 / tan(M_PI * f0Limited / sampleRate);
+	double scale = (f0Limited / fp) * (f0Limited / fp);
 	double A = scale; // (f0/fp)^2, factor of the target's w^2 term
-	double B = f0 / (fp * qp); // (f0/fp)/Qp, factor of the target's w term
+	double B = f0Limited / (fp * qp); // (f0/fp)/Qp, factor of the target's w term
 
 	// numerator: source system (scaled), denominator: target system
 	double n0 = scale * (c * c + c / q0 + 1.0);
